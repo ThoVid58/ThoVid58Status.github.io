@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171923">
+<title>ThoVid Status</title>
+<style>
+:root{color-scheme:dark;--bg:#11131a;--panel:#1b1e28;--line:#303543;--muted:#a3a9b8;--text:#f5f6fa;--green:#37c879;--red:#ff626e;--yellow:#f3bd4f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{border-bottom:1px solid var(--line);padding:20px max(18px,calc((100% - 980px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:21px;margin:0}main{max-width:980px;margin:24px auto;padding:0 16px}.muted,small{color:var(--muted)}
+.summary{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:18px}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--yellow);display:inline-block;flex:none}.online .dot{background:var(--green)}.offline .dot{background:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}.cardtop{display:flex;align-items:center;justify-content:space-between;gap:8px}.card h3{font-size:15px;margin:0}.state{font-size:12px;font-weight:700}.online .state{color:var(--green)}.offline .state{color:var(--red)}.checking .state{color:var(--yellow)}
+section{margin:26px 0}h2{font-size:18px;margin:0 0 12px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+button{background:#303747;color:white;border:1px solid #465066;border-radius:7px;padding:9px 13px;font:inherit;cursor:pointer}button.primary{background:#315fc4;border-color:#315fc4}input,textarea{width:100%;background:#11141c;color:white;border:1px solid var(--line);border-radius:7px;padding:10px;font:inherit;margin:5px 0 12px}textarea{min-height:90px;resize:vertical}label{font-size:13px;color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}.hidden{display:none!important}.report{border-top:1px solid var(--line);padding:10px 0}.report:first-child{border-top:0}
+footer{max-width:980px;margin:35px auto;padding:16px;color:var(--muted);font-size:12px}
+#message{min-height:20px;color:var(--muted);font-size:13px}.tabs{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:540px){header{padding:15px}main{margin-top:16px}.summary{align-items:flex-start}}
+</style>
+</head>
+<body>
+<header><h1>ThoVid Status</h1><small id="updated">Checking services…</small></header>
+<main>
+  <div class="summary checking" id="overall"><span class="dot"></span><div><strong id="overallText">Checking systems</strong><div class="muted" id="overallSub">First check in progress</div></div></div>
+  <section><h2>System status</h2><div class="grid" id="systems"></div></section>
+  <section><h2>Analytics</h2><div class="grid">
+    <div class="card"><div class="muted">Systems online</div><h2 id="onlineCount">—</h2></div>
+    <div class="card"><div class="muted">Systems offline</div><h2 id="offlineCount">—</h2></div>
+    <div class="card"><div class="muted">Last check</div><h2 id="lastCheck">—</h2></div>
+  </div><small>Live visitor counts and historical uptime require a separate analytics collector; this page does not invent those numbers.</small></section>
+  <section><h2>Report a problem</h2><div class="panel">
+    <div id="authArea">
+      <label>Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+      <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password">
+      <div class="actions"><button class="primary" id="login">Log in</button><button id="signup">Sign up</button><button id="logout" class="hidden">Log out</button></div>
+      <small id="userLabel">Sign in to submit a report and view your account.</small>
+    </div>
+    <div id="reportArea" class="hidden">
+      <label>What is wrong?</label><input id="reportTitle" maxlength="100" placeholder="Short description">
+      <label>Details</label><textarea id="reportBody" maxlength="2000" placeholder="What happened? Which page or feature?"></textarea>
+      <button class="primary" id="sendReport">Submit report</button>
+    </div>
+    <div id="message" role="status"></div>
+  </div></section>
+  <section id="adminArea" class="hidden"><h2>Administrator reports</h2><div class="panel"><div class="actions"><button id="refreshReports">Refresh reports</button></div><div id="reports"></div></div></section>
+</main>
+<footer>ThoVid Status checks public service health endpoints once per minute. A failed check means the endpoint did not respond successfully; it does not necessarily mean all user-facing features are unavailable.</footer>
+<script>
+/* SETUP: fill these two public Firebase web values before enabling sign-in/reports.
+   Firebase web API keys are public identifiers, not admin secrets. Never put service-account
+   JSON, private keys, or server credentials in this file. */
+const FIREBASE_API_KEY = "ADD_FIREBASE_WEB_API_KEY";
+const FIREBASE_DB_URL = "ADD_FIREBASE_DATABASE_URL"; // e.g. https://PROJECT-default-rtdb.firebaseio.com
+
+const systems = [
+  ["Firebase Realtime Database", "firebase"],
+  ["Upload server — Main (Server 1)", "https://thovid-server.onrender.com/health"],
+  ["Upload server — Backup (Server 2)", "https://thoserver-2.onrender.com/health"],
+  ["Upload server — Backup (Server 3)", "https://thovidserver-3.onrender.com/health"],
+  ["Upload server — Backup (Server 4)", "https://thovidserver4.onrender.com/health"],
+  ["Upload server — Backup (Server 5)", "https://thovidserver5.onrender.com/health"],
+  ["Upload server — Backup (Server 6)", "https://thovidserver6.onrender.com/health"]
+];
+const $=id=>document.getElementById(id);
+let token=null, user=null, idToken=null, refreshTimer=null;
+const results=new Map();
+
+function card(name,key){return `<article class="card checking" id="card-${key}"><div class="cardtop"><h3>${name}</h3><span class="state">CHECKING</span></div><small class="detail">Waiting for check…</small></article>`}
+function initCards(){ $("systems").innerHTML=systems.map((s,i)=>card(s[0],i)).join("") }
+function setStatus(i,ok,detail){const el=$("card-"+i);el.className="card "+(ok?"online":"offline");el.querySelector(".state").textContent=ok?"ONLINE":"OFFLINE";el.querySelector(".detail").textContent=detail;results.set(i,ok)}
+async function checkFirebase(){
+ if(!FIREBASE_DB_URL.startsWith("http")) throw Error("Firebase database URL not configured");
+ const r=await fetch(FIREBASE_DB_URL.replace(/\/$/,"")+"/.json?shallow=true",{method:"GET",cache:"no-store"});
+ if(!r.ok) throw Error("Database returned HTTP "+r.status);
+}
+async function checkOne(s,i){
+ try{
+  if(s[1]==="firebase"){await checkFirebase();setStatus(i,true,"Realtime Database responding");return}
+  const c=new AbortController(), t=setTimeout(()=>c.abort(),8000);
+  const r=await fetch(s[1],{method:"GET",mode:"cors",cache:"no-store",signal:c.signal});clearTimeout(t);
+  if(!r.ok) throw Error("HTTP "+r.status);
+  setStatus(i,true,"Health endpoint responding");
+ }catch(e){setStatus(i,false,e.name==="AbortError"?"Timed out":(e.message||"Request failed"))}
+}
+async function checkAll(){
+ $("updated").textContent="Checking…";
+ await Promise.all(systems.map(checkOne));
+ const up=[...results.values()].filter(Boolean).length, down=systems.length-up;
+ $("onlineCount").textContent=up;$("offlineCount").textContent=down;
+ $("lastCheck").textContent=new Date().toLocaleTimeString();
+ $("updated").textContent="Updated "+new Date().toLocaleTimeString();
+ const overall=$("overall");overall.className="summary "+(down===0?"online":"offline");
+ $("overallText").textContent=down===0?"All monitored systems operational":down+" system"+(down===1?"":"s")+" experiencing issues";
+ $("overallSub").textContent=up+" of "+systems.length+" systems responding";
+}
+function configured(){return FIREBASE_API_KEY!=="ADD_FIREBASE_WEB_API_KEY"&&FIREBASE_DB_URL.startsWith("http")}
+async function authRequest(method,body){
+ if(!configured())throw Error("Firebase web config has not been added yet.");
+ const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:"+method+"?key="+encodeURIComponent(FIREBASE_API_KEY),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const d=await r.json();if(!r.ok)throw Error(d.error?.message||"Authentication failed");return d;
+}
+function updateAuthUI(){
+ $("reportArea").classList.toggle("hidden",!token);$("logout").classList.toggle("hidden",!token);
+ $("login").classList.toggle("hidden",!!token);$("signup").classList.toggle("hidden",!!token);
+ $("userLabel").textContent=token?"Signed in as "+(user?.email||"user"):"Sign in to submit a report.";
+ $("adminArea").classList.toggle("hidden",user?.email!=="thomaxthan4@gmail.com");
+}
+async function signIn(isNew){
+ try{const d=await authRequest(isNew?"signUp":"signInWithPassword",{email:$("email").value,password:$("password").value,returnSecureToken:true});
+ token=d.idToken;idToken=d.localId;user={email:d.email};updateAuthUI();$("message").textContent="Signed in.";if(user.email==="thomaxthan4@gmail.com")loadReports();
+ }catch(e){$("message").textContent=e.message}
+}
+async function db(path,method="GET",body){
+ const url=FIREBASE_DB_URL.replace(/\/$/,"")+"/"+path+".json"+(token?"?auth="+encodeURIComponent(token):"");
+ const r=await fetch(url,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+ const d=await r.json();if(!r.ok)throw Error(d.error||"Database request failed");return d;
+}
+$("login").onclick=()=>signIn(false);$("signup").onclick=()=>signIn(true);
+$("logout").onclick=()=>{token=null;idToken=null;user=null;updateAuthUI();$("message").textContent="Signed out."};
+$("sendReport").onclick=async()=>{
+ try{const title=$("reportTitle").value.trim(),body=$("reportBody").value.trim();if(!title||!body)throw Error("Please enter a title and details.");
+ await db("statusReports","POST",{title,body,uid:idToken,email:user.email,createdAt:{".sv":"timestamp"},status:"open"});
+ $("reportTitle").value="";$("reportBody").value="";$("message").textContent="Report submitted. Thank you.";
+ }catch(e){$("message").textContent=e.message}
+};
+async function loadReports(){
+ try{const data=await db("statusReports");const entries=Object.entries(data||{}).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
+ $("reports").innerHTML=entries.length?entries.map(([id,r])=>`<div class="report"><strong>${escapeHtml(r.title||"Report")}</strong><div class="muted">${escapeHtml(r.email||"")} · ${r.createdAt?new Date(r.createdAt).toLocaleString():""}</div><p>${escapeHtml(r.body||"")}</p><small>Status: ${escapeHtml(r.status||"open")}</small></div>`).join(""):"No reports yet.";
+ }catch(e){$("reports").textContent="Could not load reports: "+e.message}
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("refreshReports").onclick=loadReports;
+initCards();checkAll();refreshTimer=setInterval(checkAll,60000);
+updateAuthUI();
+</script>
+</body></html>
